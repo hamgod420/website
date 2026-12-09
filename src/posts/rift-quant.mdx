@@ -1,0 +1,53 @@
+---
+title: 'Rift Quant: Modeling Professional League of Legends'
+abstract: How I turned my fascination with pro League into a model for draft, player strength, and win probability
+date: '2026-12-09'
+---
+
+## From ranked to Worlds
+
+I've spent a lot of time playing League of Legends. I hit Masters in ranked solo/duo, and this year I went to the [Worlds final in Brooklyn](https://lolesports.com/en-US/lolesports/news/worlds-2026-venue-event-policies) in person. I was cheering for Bilibili Gaming (BLG) and knight, my favorite player, to win.
+
+What keeps me watching pro League is how much work goes into solving the game. Five players need to agree on where to spend their time and resources, and coaches and analysts have to figure out what still works after a patch or against a different opponent. In solo queue, I can see that a fight went badly. In pro play, I want to rewind thirty seconds and see who had the wave pushed, who moved first, and what each team thought it was trading for.
+
+That curiosity became **Rift Quant**. I wanted to turn some of those observations into numbers. Once both teams have drafted, which side should be favored, and by how much? Could player and champion history improve on simply picking the stronger team? Eventually I'd like to revisit that probability as the game unfolds. The first version starts with what we know before the players load onto the Rift.
+
+## Reconstructing a game from multiple feeds
+
+The pipeline brings together historical match and draft records from Leaguepedia and schedule and live-stat data from LoL Esports. Those sources come with their own IDs, team names, and player handles. Before I can ask how a player has done on a champion, I need their appearances to resolve to the same player even when their handle or team changes. Rift Quant keeps the source records separate from the normalized data, then uses Parquet, DuckDB, and Polars to turn the history into game-level features.
+
+Each prediction is for one game. The inputs include side, the five players on each roster, roster continuity, champion picks and bans, and how often champions have appeared in pro play on the current or previous patch. A team name gives me a useful baseline. The actual lineup lets me ask whether the players who earned that reputation are the same five playing today.
+
+## Rating players and handling small samples
+
+The project uses OpenSkill's Plackett-Luce model to replay results in chronological order. A player's rating follows them between teams. Domestic games update their standing within their region, while international games update a shared regional-strength component. That split lets the model represent two different kinds of evidence: how a player fares against familiar competition, and how their region fares when it finally plays opponents from elsewhere.
+
+Champion history has a different problem. If a player wins two games on a champion, their raw win rate is 100%. Two games tell me much less than twenty. `features/pregame.py` pulls small samples toward a prior using a weighted average:
+
+```text
+adjusted win rate = (prior games won + k × prior rate) / (prior games played + k)
+```
+
+Here `k` is the weight of the prior, measured in games. With zero previous games the estimate starts at the prior. As the player builds a history on the champion, their own results carry more weight.
+
+## Keeping the future out of the training data
+
+The easiest way to build an impressive backtest is to accidentally give the model the answer. My ratings pipeline takes a snapshot *after* updating ratings for a game, but labels it with that game's timestamp. A normal backward as-of join can match equal timestamps, so a pregame row could pick up a rating that already incorporates its own result.
+
+`features/asof.py` makes those snapshot lookups strictly earlier than the game. Historical counts and win totals use grouped cumulative calculations shifted by one row so the current game never counts itself. A dedicated leakage test exercises the boundary. I also split training, validation, and testing by date so the model is evaluated on a later stretch of games.
+
+## What the first model got wrong
+
+I tested logistic regression and LightGBM against simpler baselines, including blue-side win rates and a team Elo model. I also tried isotonic calibration on the validation set. The idea is to learn a monotonic adjustment to the model's probabilities so a prediction like 70% has a better chance of behaving like 70% across many games.
+
+I used the **Brier score** to check that. It averages the squared difference between each predicted probability and the actual outcome, coded as zero or one. Lower is better. A model that calls the winner correctly can still score poorly if it is too sure about the games it gets wrong.
+
+On the 152 held-out LCK and LEC games in my v0 scorecard, the Elo baseline scored **0.2330** on Brier. The calibrated LightGBM model scored **0.2606**. The full model was slightly more accurate at picking winners on that split, but its probabilities were worse by both Brier score and log loss. The calibration fit also had only 31 validation games to work with. I'd want a larger validation window and repeated tests across patches before drawing much from the calibration results.
+
+That result gives me a concrete next experiment: add draft, champion history, and player ratings to the Elo baseline a group at a time and see which signals actually improve predictions on later games.
+
+## From draft to the game itself
+
+There's already a live-data normalizer in `frames/normalize.py`. It takes archived live-stat snapshots, puts them on a ten-second game clock that accounts for pauses, and derives objective events from changes in the feed. That gives me a way to study how the pregame favorite's position changes after a gold swing, a tower, or a Baron. The evaluated model in this post is still the pregame one. The live frames are groundwork for a separate in-game model.
+
+I'll still cheer for knight. What I want from Rift Quant is a way to go back after the games and ask which parts of my read held up. Did the draft features add anything beyond team strength? Which leads were bigger than the broadcast made them feel? Those are the questions that make me want to watch another series and then open the dataset again.

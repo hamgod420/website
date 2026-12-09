@@ -20,14 +20,24 @@ const ProfileText = ({ visible, titleId }) => (
       <DecoderText text="Welcome!" start={visible} delay={500} />
     </Heading>
     <Text className={styles.description} data-visible={visible} size="l" as="p">
-      My name is Andy Yan and I&apos;m currently on my third year studying Honours Computer Science at the University of Waterloo.
+      My name is Andy Yan and I&apos;m currently on my 4th year studying Honours Computer Science at the University of Waterloo.
       
     </Text>
     <Text className={styles.description} data-visible={visible} size="l" as="p">
-      I interned at BitGo twice as a Software Engineer — first on Bitcoin / Lightning, then on Go Accounts. I wrote about both:{' '}
+      I&apos;m an incoming SWE intern at Snowflake Applied AI next winter and I&apos;ve interned at BitGo twice — first on Bitcoin / Lightning as a SWE, then on Go Accounts as mainly a FDSE. I wrote about both:{' '}
       <Link href="/projects/bitgo/">first term</Link>
       {' '}and{' '}
       <Link href="/projects/bitgo2/">second term</Link>.
+    </Text>
+    <Text className={styles.description} data-visible={visible} size="l" as="p">
+      Here are some features I&apos;ve shipped!{' '}
+      <Link href="https://www.bitgo.com/resources/blog/bitgo-adds-support-for-lightning-network-from-custody/">
+        Lightning Network support from custody
+      </Link>{' '}
+      and{' '}
+      <Link href="https://www.bitgo.com/resources/blog/bitgo-gas-tank-automation">
+        Gas Tank Automation
+      </Link>.
     </Text>
     {/* <Text className={styles.description} data-visible={visible} size="l" as="p">
       I currently offer private 1 on 1 tutoring for students from grades 1 - 12 academic
